@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advantis Care Demo - Member Engagement Platform</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #f0f4f8; padding: 20px; }
+        .header { background: #1f4e78; color: white; padding: 30px; border-radius: 8px; margin-bottom: 30px; }
+        .header h1 { font-size: 32px; margin-bottom: 10px; }
+        .header p { opacity: 0.9; }
+        .button { background: #4f46e5; color: white; padding: 12px 24px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        .button:hover { background: #4338ca; }
+        .member-card { background: white; padding: 20px; margin-bottom: 15px; border-radius: 8px; cursor: pointer; border: 1px solid #ddd; }
+        .member-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        .member-name { font-size: 18px; font-weight: bold; margin-bottom: 5px; }
+        .member-info { color: #666; font-size: 13px; }
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 100; align-items: center; justify-content: center; }
+        .modal.active { display: flex; }
+        .modal-box { background: white; padding: 40px; border-radius: 8px; max-width: 600px; width: 90%; }
+        .modal-box h2 { margin-bottom: 20px; }
+        .close { cursor: pointer; font-size: 24px; float: right; }
+        .outcome-btn { display: block; width: 100%; text-align: left; padding: 15px; margin: 10px 0; background: #4f46e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        .outcome-btn:hover { background: #4338ca; }
+        .checkbox-label { display: flex; align-items: center; margin: 10px 0; }
+        .checkbox-label input { margin-right: 10px; width: 20px; height: 20px; }
+        .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; margin-bottom: 30px; }
+        .metric { background: white; padding: 20px; border-radius: 8px; text-align: center; }
+        .metric-value { font-size: 36px; font-weight: bold; color: #4f46e5; }
+        .metric-label { color: #666; font-size: 12px; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1 id="title">Outreach Worker Dashboard</h1>
+        <p id="subtitle">Jessica Martinez • Bronx</p>
+        <button class="button" onclick="switchRole()" style="margin-top: 15px;">Switch to Supervisor</button>
+    </div>
+
+    <div id="workerContent">
+        <h2 style="margin-bottom: 20px;">My Assigned Members</h2>
+        <div id="membersList"></div>
+    </div>
+
+    <div id="supervisorContent" style="display: none;">
+        <div class="metrics" id="metrics"></div>
+        <h2>Regional Performance</h2>
+        <div id="regionChart" style="background: white; padding: 20px; border-radius: 8px;"></div>
+    </div>
+
+    <div class="modal" id="modal">
+        <div class="modal-box">
+            <span class="close" onclick="closeModal()">×</span>
+            <div id="modalContent"></div>
+        </div>
+    </div>
+
+    <script>
+        let role = 'worker';
+        let members = [
+            { id: 1, firstName: 'Sarah', lastName: 'Johnson', dob: '1965-03-15', plan: 'Healthfirst', region: 'Bronx', assigned: true, screeningStatus: 'Not Started', navigationStatus: 'Not Started', attempts: 0, tier: null },
+            { id: 2, firstName: 'Marcus', lastName: 'Williams', dob: '1972-07-22', plan: 'Molina', region: 'Bronx', assigned: true, screeningStatus: 'Completed', navigationStatus: 'In Progress', attempts: 3, tier: null },
+            { id: 3, firstName: 'Elena', lastName: 'Rodriguez', dob: '1980-11-08', plan: 'Fidelis', region: 'Hudson Valley', assigned: true, screeningStatus: 'Completed', navigationStatus: 'Completed', attempts: 2, tier: 'Enhanced' },
+            { id: 4, firstName: 'James', lastName: 'Chen', dob: '1955-01-30', plan: 'Healthfirst', region: 'Bronx', assigned: false, screeningStatus: 'Not Started', navigationStatus: 'Not Started', attempts: 0, tier: null },
+            { id: 5, firstName: 'Patricia', lastName: 'Brown', dob: '1968-05-12', plan: 'Molina', region: 'Hudson Valley', assigned: true, screeningStatus: 'Completed', navigationStatus: 'Completed', attempts: 4, tier: 'Standard' },
+        ];
+
+        let events = [
+            { id: 1, memberId: 2, outcome: 'Reached — Screening Completed', date: '2025-06-24' },
+            { id: 2, memberId: 3, outcome: 'Reached — Navigation Completed', date: '2025-06-25' },
+            { id: 3, memberId: 5, outcome: 'Reached — Navigation Completed', date: '2025-06-23' },
+        ];
+
+        let selectedMemberId = null;
+        let selectedSDOH = [];
+        let selectedTier = null;
+        let loggingFlow = null;
+
+        function renderWorker() {
+            const myMembers = members.filter(m => m.assigned);
+            let html = '';
+            myMembers.forEach(m => {
+                html += `
+                    <div class="member-card" onclick="openMemberModal(${m.id})">
+                        <div class="member-name">${m.firstName} ${m.lastName}</div>
+                        <div class="member-info">
+                            DOB: ${m.dob} | Plan: ${m.plan} | Attempts: ${m.attempts}
+                        </div>
+                        <div class="member-info">
+                            Screening: ${m.screeningStatus} | Navigation: ${m.navigationStatus}
+                        </div>
+                    </div>
+                `;
+            });
+            document.getElementById('membersList').innerHTML = html;
+        }
+
+        function renderSupervisor() {
+            let html = `
+                <div class="metric">
+                    <div class="metric-value">${members.length}</div>
+                    <div class="metric-label">Total Members</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-value">${members.filter(m => !m.assigned).length}</div>
+                    <div class="metric-label">Unassigned</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-value">${members.filter(m => m.tier === 'Enhanced').length}</div>
+                    <div class="metric-label">Enhanced Tier</div>
+                </div>
+                <div class="metric">
+                    <div class="metric-value">${events.length}</div>
+                    <div class="metric-label">Total Events</div>
+                </div>
+            `;
+            document.getElementById('metrics').innerHTML = html;
+
+            let chartHtml = `
+                <p><strong>Bronx:</strong> ${events.filter(e => members.find(m => m.id === e.memberId)?.region === 'Bronx').length} events</p>
+                <p><strong>Hudson Valley:</strong> ${events.filter(e => members.find(m => m.id === e.memberId)?.region === 'Hudson Valley').length} events</p>
+            `;
+            document.getElementById('regionChart').innerHTML = chartHtml;
+        }
+
+        function openMemberModal(memberId) {
+            selectedMemberId = memberId;
+            const member = members.find(m => m.id === memberId);
+            
+            if (!loggingFlow) {
+                let html = `
+                    <h2>${member.firstName} ${member.lastName}</h2>
+                    <p><strong>DOB:</strong> ${member.dob}</p>
+                    <p><strong>Plan:</strong> ${member.plan}</p>
+                    <p><strong>Attempts:</strong> ${member.attempts}</p>
+                    
+                    <h3 style="margin-top: 20px; margin-bottom: 15px;">Log Outcome</h3>
+                    <button class="outcome-btn" onclick="handleOutcome('Reached — Screening Completed')">Reached — Screening Completed</button>
+                    <button class="outcome-btn" onclick="handleOutcome('Reached — Navigation Completed')">Reached — Navigation Completed</button>
+                    <button class="outcome-btn" onclick="handleOutcome('No Answer')">No Answer</button>
+                `;
+                document.getElementById('modalContent').innerHTML = html;
+                document.getElementById('modal').classList.add('active');
+            }
+        }
+
+        function handleOutcome(outcome) {
+            if (outcome.includes('Navigation')) {
+                loggingFlow = 'sdoh';
+                showSDOHForm();
+            } else {
+                saveEvent(outcome);
+                closeModal();
+            }
+        }
+
+        function showSDOHForm() {
+            let html = `
+                <h2>Identify SDOH Needs</h2>
+                <p style="color: #666; margin-bottom: 15px;">Select any that apply:</p>
+                <label class="checkbox-label">
+                    <input type="checkbox" onchange="toggleSDOH('Housing')"> Housing
+                </label>
+                <label class="checkbox-label">
+                    <input type="checkbox" onchange="toggleSDOH('Food')"> Food
+                </label>
+                <label class="checkbox-label">
+                    <input type="checkbox" onchange="toggleSDOH('Transportation')"> Transportation
+                </label>
+                <button class="button" onclick="showTierForm()" style="width: 100%; margin-top: 20px;">Next: Set Member Tier</button>
+            `;
+            document.getElementById('modalContent').innerHTML = html;
+        }
+
+        function toggleSDOH(need) {
+            if (selectedSDOH.includes(need)) {
+                selectedSDOH = selectedSDOH.filter(s => s !== need);
+            } else {
+                selectedSDOH.push(need);
+            }
+        }
+
+        function showTierForm() {
+            let html = `
+                <h2>Set Member Tier</h2>
+                <button class="button" onclick="selectTier('Standard')" style="width: 100%; margin: 10px 0;">Standard</button>
+                <button class="button" onclick="selectTier('Enhanced')" style="width: 100%; margin: 10px 0;">Enhanced</button>
+            `;
+            document.getElementById('modalContent').innerHTML = html;
+        }
+
+        function selectTier(tier) {
+            selectedTier = tier;
+            const member = members.find(m => m.id === selectedMemberId);
+            member.navigationStatus = 'Completed';
+            member.tier = tier;
+            member.attempts += 1;
+            
+            const newEvent = { id: events.length + 1, memberId: selectedMemberId, outcome: 'Reached — Navigation Completed', date: new Date().toISOString().split('T')[0] };
+            events.push(newEvent);
+            
+            loggingFlow = null;
+            selectedSDOH = [];
+            selectedTier = null;
+            closeModal();
+            renderWorker();
+        }
+
+        function saveEvent(outcome) {
+            const member = members.find(m => m.id === selectedMemberId);
+            if (outcome.includes('Screening')) member.screeningStatus = 'Completed';
+            member.attempts += 1;
+            
+            const newEvent = { id: events.length + 1, memberId: selectedMemberId, outcome: outcome, date: new Date().toISOString().split('T')[0] };
+            events.push(newEvent);
+            renderWorker();
+        }
+
+        function closeModal() {
+            document.getElementById('modal').classList.remove('active');
+            loggingFlow = null;
+            selectedSDOH = [];
+            selectedTier = null;
+        }
+
+        function switchRole() {
+            if (role === 'worker') {
+                role = 'supervisor';
+                document.getElementById('workerContent').style.display = 'none';
+                document.getElementById('supervisorContent').style.display = 'block';
+                document.getElementById('title').textContent = 'Supervisor Dashboard';
+                document.getElementById('subtitle').textContent = 'All Regions';
+                renderSupervisor();
+            } else {
+                role = 'worker';
+                document.getElementById('workerContent').style.display = 'block';
+                document.getElementById('supervisorContent').style.display = 'none';
+                document.getElementById('title').textContent = 'Outreach Worker Dashboard';
+                document.getElementById('subtitle').textContent = 'Jessica Martinez • Bronx';
+                renderWorker();
+            }
+        }
+
+        // Initialize
+        renderWorker();
+    </script>
+</body>
+</html>
