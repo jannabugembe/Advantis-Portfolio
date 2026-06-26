@@ -1,2 +1,2 @@
 # Advantis-Portfolio
-This is a live Demo 
+Dataverse and Canvas app portfolio demo
